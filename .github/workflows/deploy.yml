@@ -8,12 +8,6 @@ on:
         type: choice
         options: [dev, staging, prod]
         default: dev
-  push:
-    branches: [main]
-    paths:
-      - 'src/**'
-      - 'infra/**'
-      - '.github/workflows/deploy.yml'
 
 permissions:
   id-token: write # required for OIDC federation with Azure
