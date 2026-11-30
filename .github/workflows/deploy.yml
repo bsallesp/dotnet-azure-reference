@@ -1,0 +1,73 @@
+name: deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target environment
+        type: choice
+        options: [dev, staging, prod]
+        default: dev
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'infra/**'
+      - '.github/workflows/deploy.yml'
+
+permissions:
+  id-token: write # required for OIDC federation with Azure
+  contents: read
+
+concurrency:
+  group: deploy-${{ github.event.inputs.environment || 'dev' }}
+  cancel-in-progress: false
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+  ENVIRONMENT_NAME: ${{ github.event.inputs.environment || 'dev' }}
+
+jobs:
+  deploy:
+    name: deploy to ${{ github.event.inputs.environment || 'dev' }}
+    runs-on: ubuntu-latest
+    environment: ${{ github.event.inputs.environment || 'dev' }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # Federated credentials: no client secret is stored anywhere.
+      - name: Azure login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Deploy infrastructure
+        run: >
+          az deployment group create
+          --resource-group "$RESOURCE_GROUP"
+          --template-file infra/main.bicep
+          --parameters environment="$ENVIRONMENT_NAME"
+          --parameters sqlAdminPassword="${{ secrets.SQL_ADMIN_PASSWORD }}"
+          --query properties.outputs
+          --output json
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Publish API
+        run: dotnet publish src/Api/Api.csproj --configuration Release --output "$RUNNER_TEMP/publish"
+
+      - name: Zip artifact
+        run: cd "$RUNNER_TEMP/publish" && zip -r "$RUNNER_TEMP/api.zip" .
+
+      - name: Deploy to App Service
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ vars.AZURE_WEBAPP_NAME }}
+          package: ${{ runner.temp }}/api.zip
