@@ -62,6 +62,41 @@ public class CustomerServiceTests
     }
 
     [Fact]
+    public async Task Update_allows_customer_to_keep_its_own_email()
+    {
+        var repository = new FakeCustomerRepository();
+        var existing = Customer.Create("Before", "same@example.com", "Co");
+        repository.Customers.Add(existing);
+        var service = new CustomerService(repository);
+
+        var updated = await service.UpdateAsync(
+            existing.Id,
+            new UpdateCustomerRequest("After", " SAME@example.com ", "New Co"),
+            CancellationToken.None);
+
+        updated.Name.Should().Be("After");
+        updated.Email.Should().Be("same@example.com");
+        repository.Customers.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Update_rejects_email_owned_by_another_customer()
+    {
+        var repository = new FakeCustomerRepository();
+        var first = Customer.Create("First", "first@example.com", "Co");
+        repository.Customers.Add(first);
+        repository.Customers.Add(Customer.Create("Second", "second@example.com", "Co"));
+        var service = new CustomerService(repository);
+
+        var act = () => service.UpdateAsync(
+            first.Id,
+            new UpdateCustomerRequest("First", "second@example.com", "Co"),
+            CancellationToken.None);
+
+        await act.Should().ThrowAsync<CustomerEmailConflictException>();
+    }
+
+    [Fact]
     public async Task Create_then_get_returns_same_customer()
     {
         var repository = new FakeCustomerRepository();
