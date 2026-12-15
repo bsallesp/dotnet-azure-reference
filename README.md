@@ -1,10 +1,8 @@
 # dotnet-azure-reference
 
-A small, deliberately complete .NET 10 + Azure reference service: minimal API, EF Core on SQL Server, Bicep infrastructure, GitHub Actions with OIDC federation, and tests that actually run against SQL Server.
+A small .NET 10 + Azure reference service: minimal API, EF Core on SQL Server, Bicep infrastructure, and tests against SQL Server. GitHub Actions workflow files are included as examples, but Actions are currently disabled in this repository.
 
-It exists to answer one question a reviewer asks about a code sample: **does it build, test and deploy the way the README claims?**
-
-![ci](https://github.com/bsallesp/dotnet-azure-reference/actions/workflows/ci.yml/badge.svg)
+It shows the design and the local commands needed to reproduce the build, tests, and infrastructure validation. Azure deployment requires your own subscription and OIDC configuration.
 
 ## What is inside
 
@@ -18,7 +16,7 @@ It exists to answer one question a reviewer asks about a code sample: **does it 
 | Telemetry | OpenTelemetry traces + metrics, OTLP exporter when configured |
 | Health | `/health` (liveness) and `/health/ready` (SQL connectivity) |
 | IaC | Bicep modules for App Service, SQL, Log Analytics, Application Insights |
-| CI/CD | GitHub Actions: build, unit tests, Testcontainers integration tests, `bicep lint`, OIDC deploy |
+| CI/CD examples | Workflow files for build, unit tests, Testcontainers integration tests, Bicep validation, and OIDC deploy; Actions are currently disabled in GitHub |
 | Containers | Multi-stage Dockerfile, `docker compose` for SQL + API |
 
 ## Architecture
@@ -95,15 +93,19 @@ A validation failure answers with a standard problem document:
 ## Tests
 
 ```bash
+dotnet restore
+dotnet build --configuration Release
 dotnet test                       # everything
 dotnet test tests/UnitTests       # domain + use cases, no database
 dotnet test tests/IntegrationTests
+az bicep build --file infra/main.bicep --stdout > /dev/null
+az bicep lint --file infra/main.bicep
 ```
 
 - **Unit tests** cover invariants, pagination clamping, duplicate e-mail detection and validators (`xUnit` + `FluentAssertions`).
 - **Integration tests** boot the real pipeline with `WebApplicationFactory` and a SQL Server container (`Testcontainers.MsSql`), then exercise CRUD, validation, conflicts and health endpoints over HTTP.
 
-> No Docker on the machine? Integration tests are marked *skipped*, not failed, so `dotnet test` still gives a useful signal. CI runs them for real.
+> No Docker on the machine? Integration tests are marked *skipped*, not failed, so `dotnet test` still gives a useful signal. The included workflow runs them when Actions are enabled; Actions are currently disabled in this repository.
 
 ## Infrastructure
 
