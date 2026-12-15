@@ -61,6 +61,39 @@ public sealed class CustomerEndpointsTests(CustomerApiFixture fixture)
     }
 
     [SkippableFact]
+    public async Task Put_with_another_customers_email_returns_conflict()
+    {
+        Skip.If(fixture.Client is null, fixture.UnavailableReason);
+
+        var first = await Client.PostAsJsonAsync(
+            "/api/customers",
+            new CreateCustomerRequest("First", $"first-{Guid.NewGuid():N}@example.com", "Co"));
+        var firstCustomer = (await first.Content.ReadFromJsonAsync<CustomerDto>())!;
+        var second = await Client.PostAsJsonAsync(
+            "/api/customers",
+            new CreateCustomerRequest("Second", $"second-{Guid.NewGuid():N}@example.com", "Co"));
+        var secondCustomer = (await second.Content.ReadFromJsonAsync<CustomerDto>())!;
+
+        var response = await Client.PutAsJsonAsync(
+            $"/api/customers/{firstCustomer.Id}",
+            new UpdateCustomerRequest("First", secondCustomer.Email, "Co"));
+
+        response.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        response.Content.Headers.ContentType!.MediaType.Should().Be("application/problem+json");
+    }
+
+    [SkippableFact]
+    public async Task Get_and_delete_unknown_customer_return_not_found()
+    {
+        Skip.If(fixture.Client is null, fixture.UnavailableReason);
+
+        var missingId = Guid.NewGuid();
+
+        (await Client.GetAsync($"/api/customers/{missingId}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await Client.DeleteAsync($"/api/customers/{missingId}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [SkippableFact]
     public async Task List_is_paginated_and_filtered()
     {
         Skip.If(fixture.Client is null, fixture.UnavailableReason);
